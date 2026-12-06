@@ -37,6 +37,18 @@ The host password is saved in `data\host-password.txt`. Log in at `http://localh
 - **Q&A:** upvotes, anonymous option, optional moderation (approve or reject before questions appear), pin, mark answered.
 - **Export CSV** gives activity results, per-person quiz answers and scores, the leaderboard and all Q&A.
 
+### Import a quiz from a PDF
+In the host console open **Activities > Import quiz / template** and drop a PDF (or paste text). LiveRoom reads the text, recognises the questions and shows a **review screen** where you fix anything before it is added. Nothing is saved until you press *Add*.
+
+It understands:
+- numbered questions (`1.`, `1)`, `Q1:`, `Question 1:`) with lettered options (`A.`, `a)`, `(B)`)
+- the correct answer shown by `(correct)`, a tick, `*`, **green text**, an `Answer: B` line, or an answer key (`1. B`, `2-C`)
+- `Explanation:` lines (shown to players after the question closes)
+- a quiz printed twice (questions, then the same questions with answers marked): the copies are merged
+- repeated page headers and footers (removed automatically)
+
+Limits: scanned or image-only PDFs have no text and need OCR (not included, paste the text instead); password-protected PDFs must be unlocked first; PDFs are limited to 12 MB. Questions whose correct answer could not be found are flagged, never guessed.
+
 ### Importing quizzes
 *Import quiz / template* offers the files in `templates/` and also accepts pasted JSON:
 

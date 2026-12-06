@@ -156,8 +156,8 @@ function renderActivities() {
   ui.panel.setKids(bar, ...(list.length ? list : [h('div', { class: 'card muted' }, 'No activities yet. Add a poll, quiz or word cloud, or import a ready-made template.')]));
 }
 
-function modal(content) {
-  const back = h('div', { class: 'modal-back', onclick: (e) => { if (e.target === back) back.remove(); } }, h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, content));
+function modal(content, opts = {}) {
+  const back = h('div', { class: 'modal-back', onclick: (e) => { if (e.target === back) back.remove(); } }, h('div', { class: 'modal' + (opts.wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true' }, content));
   document.body.append(back);
   return back;
 }
@@ -211,8 +211,38 @@ function itemForm(existing) {
 async function importDialog() {
   const templates = await guard(() => api('GET', '/api/templates')) || [];
   const paste = h('textarea', { placeholder: '[{"type":"quiz","title":"...","options":["A","B","C"],"correctIdx":1,"timeLimit":20}]', style: { minHeight: '140px', fontFamily: 'ui-monospace, Consolas, monospace' } });
+  // ---- PDF / text -> quiz
+  const fileInput = h('input', { type: 'file', accept: '.pdf,application/pdf', class: 'hidden', 'aria-label': 'Choose a PDF file' });
+  const status = h('p', { class: 'muted', style: { margin: '8px 0 0' } });
+  const textBox = h('textarea', { placeholder: 'Or paste quiz text here, for example:\n1. Question text?\nA. Option one\nB. Option two (correct)\nC. Option three', style: { minHeight: '110px' } });
+  const handoff = (result, name) => { m.remove(); reviewDialog(result, name); };
+  const sendPdf = async (file) => {
+    if (!file) return;
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') return toast('Please choose a PDF file', true);
+    if (file.size > 12e6) return toast('That PDF is larger than 12 MB', true);
+    status.textContent = 'Reading ' + file.name + '...';
+    try {
+      const r = await fetch('/api/parse-pdf', { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file, credentials: 'same-origin' });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'Could not read that PDF');
+      handoff(data, file.name);
+    } catch (e) { status.textContent = ''; toast(e.message, true); }
+  };
+  fileInput.addEventListener('change', () => sendPdf(fileInput.files[0]));
+  const drop = h('div', { class: 'dropzone', tabindex: '0', role: 'button', 'aria-label': 'Upload a PDF quiz',
+    onclick: () => fileInput.click(),
+    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } },
+    ondragover: (e) => { e.preventDefault(); drop.classList.add('over'); },
+    ondragleave: () => drop.classList.remove('over'),
+    ondrop: (e) => { e.preventDefault(); drop.classList.remove('over'); sendPdf(e.dataTransfer.files[0]); } },
+  h('div', { class: 'dz-icon' }, '★'), h('b', null, 'Drop a PDF quiz here, or click to choose'), h('div', { class: 'muted' }, 'Questions are recognised automatically. You review everything before it is added.'));
   const m = modal(h('div', null,
     h('h2', null, 'Import activities'),
+    h('h3', null, 'From a PDF'),
+    drop, fileInput, status,
+    h('details', { style: { margin: '12px 0' } }, h('summary', { style: { cursor: 'pointer', fontWeight: 700 } }, 'Or paste quiz text'), textBox,
+      h('div', { class: 'row', style: { marginTop: '8px', justifyContent: 'flex-end' } },
+        h('button', { class: 'primary', onclick: async () => { const r = await guard(() => api('POST', '/api/parse-text', { text: textBox.value })); if (r) handoff(r, 'pasted text'); } }, 'Convert text'))),
     h('h3', null, 'Ready-made templates'),
     templates.length ? templates.map((t) => h('div', { class: 'row between card' }, h('div', null, h('b', null, t.title), h('div', { class: 'muted' }, t.count + ' activities')),
       h('button', { class: 'primary', onclick: async () => { const r = await guard(() => api('POST', `/api/events/${code}/import`, { template: t.name })); if (r) { toast(r.imported + ' activities added'); m.remove(); } } }, 'Add to this event')))
@@ -228,6 +258,81 @@ async function importDialog() {
         const r = await guard(() => api('POST', `/api/events/${code}/import`, { items: Array.isArray(items) ? items : items.items }));
         if (r) { toast(r.imported + ' activities added'); m.remove(); }
       } }, 'Import pasted JSON'))));
+}
+
+// Review screen: the host checks and fixes the recognised questions before anything is added.
+function reviewDialog(parsed, sourceName) {
+  const qs = parsed.items.map((i) => ({ title: i.title, options: [...i.options], correctIdx: i.correctIdx, explanation: i.explanation || '', warn: i.warn || [] }));
+  const tl = h('input', { type: 'number', min: 0, max: 300, value: 30, style: { width: '90px' } });
+  const pts = h('input', { type: 'number', min: 100, max: 5000, step: 100, value: 1000, style: { width: '110px' } });
+  const list = h('div');
+  const importBtn = h('button', { class: 'primary' });
+  const group = 'rv' + Date.now();
+  const validate = () => {
+    for (let i = 0; i < qs.length; i++) {
+      const q = qs[i];
+      if (!q.title.trim()) return `Question ${i + 1} has no text.`;
+      const opts = q.options.map((o) => o.trim());
+      if (opts.filter(Boolean).length < 2) return `Question ${i + 1} needs at least 2 options.`;
+      if (q.correctIdx == null || !opts[q.correctIdx]) return `Question ${i + 1}: choose the correct answer.`;
+    }
+    return null;
+  };
+  const updateBtn = () => { importBtn.textContent = `Add ${qs.length} question${qs.length === 1 ? '' : 's'}`; importBtn.disabled = !qs.length; };
+  const card = (q, qi) => {
+    const el = h('div', { class: 'rv-card' + (q.correctIdx == null ? ' needs' : '') });
+    const opts = h('div');
+    const paintOpts = () => {
+      opts.setKids(...q.options.map((o, oi) => h('div', { class: 'rv-opt' },
+        h('input', { type: 'radio', name: group + qi, checked: q.correctIdx === oi, 'aria-label': 'Correct answer: option ' + String.fromCharCode(65 + oi), onchange: () => { q.correctIdx = oi; el.classList.remove('needs'); warnEl.classList.add('hidden'); } }),
+        h('b', { class: 'rv-letter' }, String.fromCharCode(65 + oi)),
+        h('input', { type: 'text', value: o, maxlength: 150, 'aria-label': 'Option ' + String.fromCharCode(65 + oi), oninput: (e) => { q.options[oi] = e.target.value; } }),
+        h('button', { class: 'small', 'aria-label': 'Remove option', disabled: q.options.length <= 2, onclick: () => {
+          q.options.splice(oi, 1);
+          if (q.correctIdx === oi) q.correctIdx = null; else if (q.correctIdx > oi) q.correctIdx--;
+          el.classList.toggle('needs', q.correctIdx == null); paintOpts();
+        } }, '×'))));
+    };
+    const warnEl = h('div', { class: 'rv-warn' + (q.warn.length || q.correctIdx == null ? '' : ' hidden') }, q.warn.join(' ') || 'Choose the correct answer.');
+    const title = h('textarea', { maxlength: 300, style: { minHeight: '60px' }, 'aria-label': 'Question ' + (qi + 1) });
+    title.value = q.title;
+    title.addEventListener('input', () => { q.title = title.value; });
+    const expl = h('input', { type: 'text', maxlength: 500, placeholder: 'Optional explanation shown after the question', 'aria-label': 'Explanation' });
+    expl.value = q.explanation;
+    expl.addEventListener('input', () => { q.explanation = expl.value; });
+    paintOpts();
+    el.append(
+      h('div', { class: 'row between' }, h('b', null, 'Question ' + (qi + 1)), h('button', { class: 'small danger', onclick: () => { qs.splice(qi, 1); paint(); } }, 'Remove')),
+      title, warnEl, opts,
+      h('div', { class: 'row', style: { marginTop: '6px' } },
+        h('button', { class: 'small', disabled: q.options.length >= 10, onclick: () => { q.options.push(''); paintOpts(); } }, '+ Add option'),
+        h('div', { class: 'grow' }, expl)));
+    return el;
+  };
+  const paint = () => { list.setKids(...(qs.length ? qs.map(card) : [h('p', { class: 'muted' }, 'No questions left.')])); updateBtn(); };
+  const missing = qs.filter((q) => q.correctIdx == null).length;
+  const m = modal(h('div', null,
+    h('h2', null, 'Review imported quiz'),
+    h('p', null, 'Found ', h('b', null, qs.length + ' question' + (qs.length === 1 ? '' : 's')), ' in ', h('b', null, sourceName), parsed.title ? ' (' + parsed.title + ')' : '', '.',
+      missing ? h('span', { class: 'muted' }, ' ' + missing + ' need a correct answer.') : h('span', { class: 'muted' }, ' All correct answers were detected. Please skim them anyway.')),
+    parsed.warnings && parsed.warnings.length ? h('div', { class: 'rv-warn' }, parsed.warnings.join(' ')) : null,
+    h('div', { class: 'row' }, h('label', { class: 'inline' }, 'Time per question (s)', tl), h('label', { class: 'inline' }, 'Max points', pts)),
+    list,
+    h('div', { class: 'row', style: { marginTop: '14px', justifyContent: 'flex-end' } },
+      h('button', { onclick: () => m.remove() }, 'Cancel'),
+      importBtn)), { wide: true });
+  importBtn.onclick = async () => {
+    const problem = validate();
+    if (problem) return toast(problem, true);
+    const items = qs.map((q) => {
+      const opts = q.options.map((o) => o.trim());
+      const keep = opts.map((o, i) => i).filter((i) => opts[i]);
+      return { type: 'quiz', title: q.title.trim(), options: keep.map((i) => opts[i]), correctIdx: keep.indexOf(q.correctIdx), timeLimit: Number(tl.value) || 0, points: Number(pts.value) || 1000, explanation: q.explanation.trim() };
+    });
+    const r = await guard(() => api('POST', `/api/events/${code}/import`, { items }));
+    if (r) { toast(r.imported + ' questions added. Launch them from the Activities tab.'); m.remove(); }
+  };
+  paint();
 }
 
 // ---------------------------------------------------------------- Q&A tab

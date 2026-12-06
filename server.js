@@ -8,6 +8,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
+const { extractPdf } = require('./lib/pdftext');
+const { parseQuiz } = require('./lib/quizparse');
 
 const PORT = Number(process.env.PORT) || 3000;
 const BIND = process.env.BIND || '0.0.0.0';
@@ -623,6 +625,24 @@ route('POST', '/api/events/:code/import', async (req, res, p, body) => {
   return { imported: staged.length };
 }, { host: true, maxBody: 2e6 });
 
+// ----- quiz import from PDF / pasted text (returns a draft for the host to review; nothing is saved yet)
+route('POST', '/api/parse-pdf', async (req, res, p, body) => {
+  if (!Buffer.isBuffer(body) || body.length < 8 || body.indexOf('%PDF-') < 0 || body.indexOf('%PDF-') > 1024) throw err('That file is not a PDF.');
+  let ex;
+  try { ex = extractPdf(body); } catch (e) {
+    if (e.code === 'ENCRYPTED' || e.code === 'NO_TEXT') throw err(e.message, 422);
+    console.error('PDF parse failed:', e.message);
+    throw err('This PDF could not be read. Try exporting it again, or paste the text instead.', 422);
+  }
+  const out = parseQuiz({ pages: ex.pages });
+  return { ...out, pages: ex.pages.length, warnings: [...ex.warnings, ...out.warnings] };
+}, { host: true, rawBody: true, maxBody: 12e6 });
+route('POST', '/api/parse-text', async (req, res, p, body) => {
+  const text = String(body.text || '');
+  if (text.trim().length < 10) throw err('Paste the quiz text first.');
+  return { ...parseQuiz({ text: text.slice(0, 400000) }), pages: 1 };
+}, { host: true, maxBody: 600e3 });
+
 // ----- CSV export
 function csvCell(v) {
   let s = v == null ? '' : String(v);
@@ -698,6 +718,19 @@ function serveStatic(res, rel) {
     res.end(data);
   });
 }
+function readRaw(req, max) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > max) { reject(err('That file is too large (limit ' + Math.round(max / 1e6) + ' MB)', 413)); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
 function readBody(req, max) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -726,8 +759,11 @@ const server = http.createServer(async (req, res) => {
       if (r.host && !isHost(req)) throw err('Host login required', 401);
       let body = {};
       if (req.method !== 'GET') {
-        if (!String(req.headers['content-type'] || '').includes('application/json') && Number(req.headers['content-length'] || 0) > 0) throw err('JSON expected', 415);
-        body = await readBody(req, r.maxBody || 100e3);
+        if (r.rawBody) body = await readRaw(req, r.maxBody || 12e6);
+        else {
+          if (!String(req.headers['content-type'] || '').includes('application/json') && Number(req.headers['content-length'] || 0) > 0) throw err('JSON expected', 415);
+          body = await readBody(req, r.maxBody || 100e3);
+        }
       }
       const params = pathname.match(r.re).groups || {};
       const out = await r.handler(req, res, params, body, url);

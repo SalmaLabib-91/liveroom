@@ -13,7 +13,9 @@ jobs:
       - name: Syntax check
         run: |
           node --check server.js
-          for f in public/*.js; do node --check "$f"; done
+          for f in lib/*.js public/*.js; do node --check "$f"; done
+      - name: Unit tests (PDF import, quiz parser, QR)
+        run: node --test
       - name: Smoke test
         env:
           HOST_PASSWORD: ci-test-password
