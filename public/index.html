@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ff3fb4">
+<title>LiveRoom - join an event</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="topbar"><div class="wrap"><a class="brand" href="/">LiveRoom</a><a class="btn small" href="/host">Host login</a></div></div>
+<main class="wrap" style="max-width:500px;margin-top:5vh">
+  <div class="card scallop" style="padding:30px 26px 34px">
+    <p class="eyebrow">Live session</p>
+    <h1 class="hero-title">join the fun!</h1>
+    <p class="sub">polls &middot; quizzes &middot; Q&amp;A</p>
+    <form id="f" class="stack" style="margin-top:26px">
+      <label for="code" class="center" style="font-size:18px">Enter the event code</label>
+      <input id="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="100" spellcheck="false" placeholder="CODE" aria-label="Event code" style="font-size:30px;text-align:center;letter-spacing:8px;text-transform:uppercase;font-weight:800">
+      <button class="primary big">Join &raquo;</button>
+    </form>
+    <p id="msg" class="center" style="font-weight:700;color:var(--bad);min-height:1.5em;margin-bottom:0"></p>
+    <span class="pill-note">no app &middot; no account &middot; just the code</span>
+  </div>
+</main>
+<script src="/common.js"></script>
+<script src="/join.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# runtime data: events, secrets and the host password - never commit
+data/
+node_modules/
+*.log
+
+# private/internal quiz content kept locally only
+templates/product-knowledge-quiz.json

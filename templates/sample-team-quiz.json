@@ -1,0 +1,11 @@
+{
+  "title": "Sample: Team kickoff (3 polls + 3 quiz questions)",
+  "items": [
+    { "type": "wordcloud", "title": "In one word, how are you feeling about this quarter?" },
+    { "type": "rating", "title": "How clear are our goals for this quarter?" },
+    { "type": "mc", "title": "Which topic should we spend the most time on today?", "options": ["Roadmap", "Customer feedback", "Team processes", "Tools and automation"], "multi": false },
+    { "type": "ranking", "title": "Rank these priorities from most to least important", "options": ["Quality", "Speed", "Cost", "Learning"] },
+    { "type": "quiz", "title": "Which planet is closest to the Sun?", "options": ["Venus", "Mercury", "Mars", "Earth"], "correctIdx": 1, "timeLimit": 20, "points": 1000, "explanation": "Mercury orbits closest to the Sun." },
+    { "type": "quiz", "title": "How many minutes are in a day?", "options": ["1,000", "1,200", "1,440", "2,400"], "correctIdx": 2, "timeLimit": 20, "points": 1000, "explanation": "24 hours x 60 minutes = 1,440." }
+  ]
+}

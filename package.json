@@ -1,0 +1,14 @@
+{
+  "name": "liveroom",
+  "version": "1.0.0",
+  "description": "Self-hosted live polls, Q&A and quizzes for internal company use. No dependencies.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}

@@ -1,0 +1,29 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: |
+          node --check server.js
+          for f in public/*.js; do node --check "$f"; done
+      - name: Smoke test
+        env:
+          HOST_PASSWORD: ci-test-password
+          DATA_DIR: ${{ runner.temp }}/liveroom-data
+          PORT: 3055
+        run: |
+          node server.js &
+          sleep 2
+          curl -fsS http://localhost:3055/ > /dev/null
+          curl -fsS http://localhost:3055/host > /dev/null
+          code=$(curl -fsS -c jar -H 'Content-Type: application/json' -d '{"password":"ci-test-password"}' http://localhost:3055/api/login -o /dev/null -w '%{http_code}')
+          test "$code" = "200"
+          curl -fsS -b jar http://localhost:3055/api/templates | grep -q sample-team-quiz
